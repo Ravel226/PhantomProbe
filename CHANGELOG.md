@@ -6,6 +6,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-23
+
 ### Fixed
 
 - **CVE correlation reported CVEs for other versions and missed real ones.**
@@ -269,7 +271,8 @@ against its live source before shipping.
 - All outbound fetches go through a helper enforcing an **http/https scheme
   allowlist**, so a hostile page cannot point the scanner at `file://`.
 
-[Unreleased]: https://github.com/Ravel226/PhantomProbe/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/Ravel226/PhantomProbe/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/Ravel226/PhantomProbe/releases/tag/v0.9.5
 [0.9.4]: https://github.com/Ravel226/PhantomProbe/releases/tag/v0.9.4
 [0.9.3]: https://github.com/Ravel226/PhantomProbe/releases/tag/v0.9.3
 [0.9.2]: https://github.com/Ravel226/PhantomProbe/releases/tag/v0.9.2
