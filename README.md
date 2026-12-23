@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/phantomprobe.svg)](https://pypi.org/project/phantomprobe/)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Tests](https://img.shields.io/badge/tests-386%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-430%20passing-brightgreen.svg)](tests/)
 
 PhantomProbe maps a target's attack surface and reports what is actually wrong
 with it. The core runs on the Python standard library alone, so a default
@@ -128,16 +128,21 @@ CVEs scored 7.0 or higher, plus any CVE in CISA KEV whatever its score. With
 too, and with `--phase2` so are the versions in service banners
 (`SSH-2.0-OpenSSH_8.9p1`).
 
+A CVE is kept only when NVD marks the product itself, and not just the platform
+it runs on, as vulnerable at that version. NVD is asked for exactly that, and
+each record it returns is checked again locally.
+
 A match is made on the version a service reports, which is a lead to confirm
 and not a finding. Distributions fix vulnerabilities without changing that
 version, so a match read from a banner that names one (Ubuntu, Debian, the Red
 Hat family and others) is reported with that caution attached.
 
 A pair that returns results can still be incomplete, because NVD files many
-products under more than one identifier. For 25 of the 74 products a second
-identifier returned CVEs the first did not: MySQL 8.0.30 has 147 under one and
-155 more under another, Java 1.6.0 has 459 under Oracle's and 196 more under
-Sun's, and Joomla 3.9.0 has none under one and 125 under the other. Every
+products under more than one identifier. When this was measured in November
+2026, a second identifier returned CVEs the first did not for 25 of the 74
+products: MySQL 8.0.30 had 147 under one and 155 more under another, Java 1.6.0
+had 459 under Oracle's and 196 more under Sun's, and Joomla 3.9.0 had none
+under one and 125 under the other. Every
 identifier a product has is queried and the results merged, except where what
 it adds is not a flaw in the product: NVD also files npm packages under
 Node.js versions. Keep the CPE table honest as vendors change hands:
@@ -286,6 +291,7 @@ src/phantomprobe/
 │
 ├── cve.py            CVE correlation + KEV/EPSS enrichment
 ├── nvd.py            NVD API client: paging, retries, record parsing
+├── cpe_match.py      Whether a CVE record covers a version
 ├── cpe_tables.py     What NVD calls each technology (data only)
 ├── js.py             JavaScript endpoint/secret discovery
 ├── screenshot.py     Playwright capture            (extra: screenshot)
@@ -295,7 +301,7 @@ src/phantomprobe/
 └── asgi.py           Standalone ASGI entry point   (extra: dashboard)
 
 scripts/audit_cpe_mapping.py   Re-check the CVE table against live NVD
-tests/                         386 tests, network stubbed
+tests/                         430 tests, network stubbed
 ```
 
 ## Development

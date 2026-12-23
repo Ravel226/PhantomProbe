@@ -126,12 +126,11 @@ class CVEMatcher(NvdClient):
 
     def build_cpe(self, tech: str, version: Optional[str] = None) -> Optional[str]:
         """
-        Build the CPE match string NVD's virtualMatchString actually accepts.
+        Build the CPE string that names a technology, with its version if known.
 
-        Padding the string out to all thirteen components makes NVD return
-        nothing: cpe:2.3:a:f5:nginx:1.24.0:*:*:*:*:*:*:* scores 0 results where
-        cpe:2.3:a:f5:nginx:1.24.0 scores 2, and the unpadded vendor:product
-        form scores 41. So stop at the last component we actually know.
+        It stops at the last component we actually know. nvd.py writes it out
+        in full where NVD wants a complete name, and uses it as it is to ask
+        about a product at any version.
         """
         if tech not in self.CPE_MAPPING:
             return None
@@ -148,7 +147,7 @@ class CVEMatcher(NvdClient):
 
     def build_cpes(self, tech: str, version: Optional[str] = None) -> List[str]:
         """
-        Every match string to query for a technology.
+        Every CPE string to query for a technology.
 
         The primary mapping comes first, then any further identifiers NVD
         files the same software under (see CPE_SIBLINGS).

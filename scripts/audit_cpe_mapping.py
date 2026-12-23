@@ -18,6 +18,11 @@ identifiers for the same software go in CPE_SIBLINGS and are checked here with
 their technology. Finding them still takes a known answer: pick a version, look
 up a CVE its vendor says affects it, and confirm the scanner returns that CVE.
 
+The count is also not what a scan reports. It covers every version, and it
+includes CVEs that name the product only as a platform, which the scanner
+leaves out: NVD's isVulnerable works only with a cpeName, and a cpeName needs
+a version. A pair can count CVEs here and still give the scanner none.
+
     python scripts/audit_cpe_mapping.py                  # check the whole table
     python scripts/audit_cpe_mapping.py --tech nginx php # check a few entries
     python scripts/audit_cpe_mapping.py --check f5:nginx # try a candidate pair
@@ -57,7 +62,8 @@ def count_cves(vendor: str, product: str, api_key: Optional[str],
     Return how many CVEs NVD holds for a vendor/product pair.
 
     The count is the signal: zero means the pair does not exist as NVD spells
-    it, however plausible it looks.
+    it, however plausible it looks. virtualMatchString no longer applies a
+    version, but it still matches a vendor and product, which is all this asks.
     """
     cpe = f"cpe:2.3:a:{vendor}:{product}"
     url = f"{NVD_URL}?virtualMatchString={quote(cpe)}&resultsPerPage=1"

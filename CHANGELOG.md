@@ -6,6 +6,27 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **CVE correlation reported CVEs for other versions and missed real ones.**
+  NVD stopped applying the version in `virtualMatchString`, without an error.
+  Checked on 2026-12-23, that query returned CVEs that list some exact version,
+  whichever it is, along with CVEs that name the product only as a platform,
+  and left out CVEs that give only a version range. IIS 7.5 and a made-up IIS
+  99.99 got the same 143 CVEs. For nginx 1.24.0 it returned 13, of which 11 do
+  not affect it, and missed 28 that do, 20 of them scored 7.0 or higher and one
+  exploited in the wild (CVE-2023-44487). A lookup with a version now asks by
+  `cpeName` with `isVulnerable`: 30 CVEs for nginx 1.24.0, 6 for IIS 7.5, and 3
+  for 99.99, which are filed against every version. A version missing from
+  NVD's dictionary still works, because the ranges are applied to it as well.
+  A lookup without a version keeps using `virtualMatchString`, since NVD
+  rejects a `cpeName` that has none.
+- **What NVD returns is now checked before it is reported.** A CVE is kept only
+  when one of its criteria marks the product itself as vulnerable and covers
+  the version: named exactly, inside a range, or `*` without bounds. If NVD's
+  filter changes again, the scan says how many CVEs it left out instead of
+  listing them as findings.
+
 ## [0.9.4] - 2026-11-17
 
 ### Fixed
