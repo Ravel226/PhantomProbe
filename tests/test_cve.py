@@ -71,8 +71,8 @@ def test_api_key_is_sent_as_header(monkeypatch):
 
 def test_build_cpe_with_version_is_not_padded():
     """
-    Checked against live NVD: the padded thirteen-component form returns 0
-    results, the unpadded one returns 2, and vendor:product alone returns 41.
+    The string names what is known and no more. It is written out to thirteen
+    components only in the request, where NVD wants a complete name.
     """
     cpe = CVEMatcher().build_cpe("nginx", "1.24.0")
 
@@ -98,24 +98,6 @@ def test_build_cpe_unknown_technology_returns_none():
     assert CVEMatcher().build_cpe("not-a-real-tech") is None
 
 
-def test_query_uses_virtual_match_string(matcher, monkeypatch):
-    """
-    cpeName= requires an exact match and almost never hits on a banner-derived
-    version; virtualMatchString matches the CPE subtree instead.
-    """
-    captured = {}
-
-    def fake_urlopen(req, timeout=None, context=None):
-        captured["url"] = req.full_url
-        raise URLError("stop here")
-
-    monkeypatch.setattr("phantomprobe.nvd.safe_urlopen", fake_urlopen)
-    matcher.query_nvd("cpe:2.3:a:nginx:nginx:1.0:*:*:*:*:*:*:*", "nginx", "1.0")
-
-    assert "virtualMatchString=" in captured["url"]
-    assert "cpeName=" not in captured["url"]
-
-
 # --- Version extraction ------------------------------------------------------
 
 def test_extract_tech_version_from_server_banner():
@@ -132,6 +114,13 @@ def test_extract_tech_version_from_powered_by():
 
 # --- Response parsing --------------------------------------------------------
 
+# Criteria that cover every nginx version. A record always has some: NVD
+# matches on them, and one without any is not reported.
+COVERS_NGINX = [{"nodes": [{"cpeMatch": [
+    {"vulnerable": True, "criteria": "cpe:2.3:a:f5:nginx:*:*:*:*:*:*:*:*"},
+]}]}]
+
+
 def _nvd_payload(cve_id="CVE-2024-0001", score=9.8, severity="CRITICAL"):
     return {
         "vulnerabilities": [
@@ -144,6 +133,7 @@ def _nvd_payload(cve_id="CVE-2024-0001", score=9.8, severity="CRITICAL"):
                         ]
                     },
                     "descriptions": [{"lang": "en", "value": "A test vulnerability"}],
+                    "configurations": COVERS_NGINX,
                     "references": [{"url": "https://example.com/advisory"}],
                     "published": "2024-01-01T00:00:00",
                     "lastModified": "2024-01-02T00:00:00",
@@ -173,7 +163,7 @@ def test_query_nvd_parses_cvss_v31(matcher, monkeypatch):
         lambda req, timeout=None, context=None: _FakeResponse(_nvd_payload()),
     )
 
-    cves = matcher.query_nvd("cpe:2.3:a:nginx:nginx:1.0:*:*:*:*:*:*:*", "nginx", "1.0")
+    cves = matcher.query_nvd("cpe:2.3:a:f5:nginx:1.0", "nginx", "1.0")
 
     assert len(cves) == 1
     assert cves[0].cve_id == "CVE-2024-0001"
@@ -258,7 +248,7 @@ def _payload_with_metrics(metrics, configurations=None):
                 "id": "CVE-2024-9999",
                 "descriptions": [{"lang": "en", "value": "Test issue"}],
                 "metrics": metrics,
-                "configurations": configurations or [],
+                "configurations": configurations or COVERS_NGINX,
                 "references": [],
                 "published": "2024-01-01T00:00:00.000",
                 "lastModified": "2024-01-02T00:00:00.000",
@@ -510,7 +500,8 @@ def _paged_urlopen(total, seen):
         seen.append(start)
         items = [
             {"cve": {"id": f"CVE-2024-{n:04d}", "metrics": {},
-                     "descriptions": [], "references": []}}
+                     "descriptions": [], "references": [],
+                     "configurations": COVERS_NGINX}}
             for n in range(start, min(start + size, total))
         ]
         return _FakeResponse({"totalResults": total, "startIndex": start,

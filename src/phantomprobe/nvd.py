@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-NVD API client: one match string in, the CVEs that match it out.
+NVD API client: one CPE string in, the CVEs that cover it out.
 
 Set NVD_API_KEY to raise NVD's rate limit from 5 to 50 requests per 30s window;
 without a key the client self-throttles to stay under the anonymous limit.
 
 Everything here is about asking NVD and reading its answer. Deciding what to
-ask for, and what the answers mean for a target, is cve.py.
+ask for, and what the answers mean for a target, is cve.py. Whether a record
+covers a version is cpe_match.py.
 """
 
 import json
@@ -21,6 +22,7 @@ from urllib.parse import quote
 from urllib.request import Request
 
 from .constants import USER_AGENT
+from .cpe_match import affects, cpe_version, full_cpe_name, vulnerable_criteria
 from .http_client import safe_urlopen
 
 
@@ -95,18 +97,28 @@ class NvdClient:
 
     def _fetch_nvd_page(self, cpe: str, start_index: int = 0) -> dict:
         """
-        Fetch one page of results for a match string.
+        Fetch one page of results for a CPE string.
 
-        cpeName= requires an exact CPE match, which almost never hits for a
-        banner-derived version. virtualMatchString matches the whole CPE
-        subtree and still applies each CVE's version ranges: asking for a
-        release that was never made (nginx 1.24.99) returned exactly the CVEs
-        whose ranges cover that number.
+        With a version, cpeName= is asked for. It applies each CVE's version
+        ranges, also for a release NVD's dictionary does not list (nginx
+        1.24.99, which was never made, returned the 2 CVEs whose ranges cover
+        that number), and isVulnerable leaves out CVEs that name the product
+        only as a platform.
+
+        virtualMatchString used to apply the version too and stopped, which
+        was wrong both ways when checked on 2026-12-23. It returned CVEs that
+        list some exact version, whichever it is: the same 103 for IIS 7.5 and
+        a made-up 99.99. It left out CVEs that give only a range: 28 of the 30
+        for nginx 1.24.0, CVE-2023-44487 among them.
+
+        Without a version only virtualMatchString works. NVD answers 404 to a
+        cpeName that has none, and to isVulnerable without a cpeName.
         """
-        url = (
-            f"{self.NVD_API_BASE}?virtualMatchString={quote(cpe)}"
-            f"&resultsPerPage={self.results_per_page}"
-        )
+        if cpe_version(cpe):
+            query = f"cpeName={quote(full_cpe_name(cpe))}&isVulnerable"
+        else:
+            query = f"virtualMatchString={quote(cpe)}"
+        url = f"{self.NVD_API_BASE}?{query}&resultsPerPage={self.results_per_page}"
         if start_index:
             url += f"&startIndex={start_index}"
 
@@ -178,24 +190,15 @@ class NvdClient:
         affected = []
         fix_versions = []
 
-        # A single CVE often lists many products. Keep only the entries
-        # for the product we asked about, or nginx inherits the fixed
-        # versions of everything else caught by the same advisory.
-        product_prefix = ":".join(cpe.split(":")[:5]) + ":"
-        for config in cve_data.get('configurations', []):
-            for node in config.get('nodes', []):
-                for cpe_match in node.get('cpeMatch', []):
-                    criteria = cpe_match.get('criteria', '')
-                    if not cpe_match.get('vulnerable'):
-                        continue
-                    if not criteria.startswith(product_prefix):
-                        continue
-                    affected.append(criteria)
-                    # versionEndExcluding is the first fixed release;
-                    # versionEndIncluding is the last vulnerable one.
-                    fixed = cpe_match.get('versionEndExcluding')
-                    if fixed and fixed not in fix_versions:
-                        fix_versions.append(fixed)
+        # Only the entries for the product we asked about, or nginx inherits
+        # the fixed versions of everything else caught by the same advisory.
+        for cpe_match in vulnerable_criteria(cve_data, cpe):
+            affected.append(cpe_match['criteria'])
+            # versionEndExcluding is the first fixed release;
+            # versionEndIncluding is the last vulnerable one.
+            fixed = cpe_match.get('versionEndExcluding')
+            if fixed and fixed not in fix_versions:
+                fix_versions.append(fixed)
 
         return CVE(
             cve_id=cve_data.get('id', ''),
@@ -211,13 +214,19 @@ class NvdClient:
 
     def query_nvd(self, cpe: str, tech: str, version: Optional[str] = None) -> List[CVE]:
         """
-        Query NVD for every CVE matching one match string.
+        Query NVD for every CVE that covers one CPE string.
+
+        Each record is checked here as well, and kept only when it names the
+        product as vulnerable at the version asked about. NVD does the same
+        for cpeName, but its filter has changed once without any error, and
+        the CVEs that let through read exactly like findings.
 
         Pages are followed until NVD has no more. On an error part-way, what
         was already read is returned and the error is printed, so a failure
         costs the remainder rather than the whole product.
         """
         cves: List[CVE] = []
+        left_out = 0
 
         try:
             start = 0
@@ -225,7 +234,11 @@ class NvdClient:
                 data = self._fetch_nvd_page(cpe, start)
                 page = data.get('vulnerabilities', [])
                 for item in page:
-                    cves.append(self._parse_cve(item.get('cve', {}), cpe))
+                    record = item.get('cve', {})
+                    if affects(record, cpe):
+                        cves.append(self._parse_cve(record, cpe))
+                    else:
+                        left_out += 1
 
                 start += len(page)
                 total = data.get('totalResults', start)
@@ -255,4 +268,7 @@ class NvdClient:
             # escape and end the scan.
             print(f"    [!] Connection to NVD failed for {tech}: {e}")
 
+        if left_out:
+            print(f"    [*] {tech}: left out {left_out} CVEs NVD returned that do "
+                  f"not cover {version or 'the product itself'}")
         return cves
